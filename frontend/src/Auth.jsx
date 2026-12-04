@@ -1,6 +1,14 @@
 
 import { useState } from "react";
-import { Eye, EyeOff, LockKeyhole, Mail, ArrowRight } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Mail,
+  ArrowRight,
+  ShieldCheck,
+  BookOpen,
+} from "lucide-react";
 
 export default function Auth({ apiFetch, onAuthenticated }) {
   const [mode, setMode] = useState("login");
@@ -10,29 +18,45 @@ export default function Auth({ apiFetch, onAuthenticated }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const emailName = email.trim().split("@")[0].toLowerCase();
+
+  const passwordRules = [
+    [password.length >= 12, "At least 12 characters"],
+    [/[A-Z]/.test(password), "One uppercase letter"],
+    [/[a-z]/.test(password), "One lowercase letter"],
+    [/[0-9]/.test(password), "One number"],
+    [/[^A-Za-z0-9]/.test(password), "One special character"],
+    [
+      emailName.length < 4 ||
+        !password.toLowerCase().includes(emailName),
+      "Must not contain your email username",
+    ],
+  ];
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
 
     if (mode === "register") {
-      const passwordRules = [
-        password.length >= 12,
-        /[A-Z]/.test(password),
-        /[a-z]/.test(password),
-        /[0-9]/.test(password),
-        /[^A-Za-z0-9]/.test(password),
-      ];
+      const rulesPassed = passwordRules
+        .slice(0, 5)
+        .every(([passed]) => passed);
 
       const commonPasswords = [
-        "password123!", "password1234!", "password@123",
-        "welcome123!", "admin123456!", "qwerty123456!",
-        "iloveyou123!", "abc123456789!", "123456789abc!",
-        "password@1234", "welcome@1234",
+        "password123!",
+        "password1234!",
+        "password@123",
+        "welcome123!",
+        "admin123456!",
+        "qwerty123456!",
+        "iloveyou123!",
+        "abc123456789!",
+        "123456789abc!",
+        "password@1234",
+        "welcome@1234",
       ];
 
-      const emailName = email.trim().split("@")[0].toLowerCase();
-
-      if (!passwordRules.every(Boolean)) {
+      if (!rulesPassed) {
         setError("Please meet all password requirements.");
         return;
       }
@@ -42,7 +66,10 @@ export default function Auth({ apiFetch, onAuthenticated }) {
         return;
       }
 
-      if (emailName.length >= 4 && password.toLowerCase().includes(emailName)) {
+      if (
+        emailName.length >= 4 &&
+        password.toLowerCase().includes(emailName)
+      ) {
         setError("Password must not contain your email username.");
         return;
       }
@@ -52,7 +79,9 @@ export default function Auth({ apiFetch, onAuthenticated }) {
 
     try {
       const response = await apiFetch(
-        mode === "login" ? "/api/auth/login" : "/api/auth/register",
+        mode === "login"
+          ? "/api/auth/login"
+          : "/api/auth/register",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -70,7 +99,9 @@ export default function Auth({ apiFetch, onAuthenticated }) {
       }
 
       if (!data.access_token || !data.user) {
-        throw new Error("The server returned an invalid authentication response.");
+        throw new Error(
+          "The server returned an invalid authentication response."
+        );
       }
 
       onAuthenticated(data);
@@ -81,27 +112,66 @@ export default function Auth({ apiFetch, onAuthenticated }) {
     }
   }
 
+  function switchMode() {
+    setMode((current) =>
+      current === "login" ? "register" : "login"
+    );
+    setError("");
+    setPassword("");
+    setShowPassword(false);
+  }
+
   return (
     <main className="auth-page">
       <section className="auth-card">
-        <div className="auth-brand">
-          <img src="/insightlens-logo.png" alt="InsightLens" className="brand-logo" />
-        </div>
+        <header className="auth-brand">
+          <img
+            src="/insightlens-logo.png"
+            alt="InsightLens"
+            className="brand-logo"
+          />
+          <span className="auth-brand-caption">
+            AI RESEARCH WORKSPACE
+          </span>
+        </header>
 
-        <div className="auth-heading">
-          <div className="eyebrow">YOUR RESEARCH SPACE</div>
-          <h1>{mode === "login" ? "Welcome back." : "Create your account."}</h1>
+        <div className="auth-intro">
+          <div className="auth-product-label">
+            <BookOpen size={15} />
+            <span>YOUR RESEARCH, ORGANIZED</span>
+          </div>
+
+          <h1>
+            {mode === "login"
+              ? "Welcome to InsightLens."
+              : "Create your workspace."}
+          </h1>
+
           <p>
             {mode === "login"
-              ? "Sign in to continue your research and learning."
-              : "Create an account to start building your research workspace."}
+              ? "Sign in to access your research, documents, notes and saved analysis."
+              : "Create an InsightLens account to organize and explore your research in one place."}
+          </p>
+        </div>
+
+        <div className="auth-form-heading">
+          <h2>
+            {mode === "login"
+              ? "Sign in to your account"
+              : "Create an account"}
+          </h2>
+          <p>
+            {mode === "login"
+              ? "Enter your InsightLens account details."
+              : "Use an email address you can access."}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form">
           <label htmlFor="auth-email">Email address</label>
+
           <div className="auth-input">
-            <Mail size={17} />
+            <Mail size={17} aria-hidden="true" />
             <input
               id="auth-email"
               type="email"
@@ -109,85 +179,129 @@ export default function Auth({ apiFetch, onAuthenticated }) {
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com"
               autoComplete="email"
+              maxLength={254}
               required
             />
           </div>
 
           <label htmlFor="auth-password">Password</label>
+
           <div className="auth-input">
-            <LockKeyhole size={17} />
+            <LockKeyhole size={17} aria-hidden="true" />
             <input
               id="auth-password"
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder={mode === "register" ? "Create a strong password" : "Your password"}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              placeholder={
+                mode === "register"
+                  ? "Create your InsightLens password"
+                  : "Enter your InsightLens password"
+              }
+              autoComplete={
+                mode === "login"
+                  ? "current-password"
+                  : "new-password"
+              }
               minLength={mode === "register" ? 12 : 8}
               maxLength={128}
               required
             />
+
             <button
               type="button"
               className="auth-password-toggle"
               onClick={() => setShowPassword((value) => !value)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={
+                showPassword ? "Hide password" : "Show password"
+              }
             >
-              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              {showPassword ? (
+                <EyeOff size={17} />
+              ) : (
+                <Eye size={17} />
+              )}
             </button>
           </div>
 
           {mode === "register" && (
             <div className="password-requirements">
               <p>Password requirements</p>
-              {[
-                [password.length >= 12, "At least 12 characters"],
-                [/[A-Z]/.test(password), "One uppercase letter"],
-                [/[a-z]/.test(password), "One lowercase letter"],
-                [/[0-9]/.test(password), "One number"],
-                [/[^A-Za-z0-9]/.test(password), "One special character"],
-                [
-                  password.length > 0 &&
-                    !password.toLowerCase().includes(email.trim().split("@")[0].toLowerCase()) &&
-                    email.trim().split("@")[0].length >= 4,
-                  "Must not contain your email username",
-                ],
-              ].map(([passed, label], index) => (
-                <div className={passed ? "password-rule passed" : "password-rule"} key={index}>
-                  <span>{passed ? "?" : "?"}</span> {label}
+
+              {passwordRules.map(([passed, label]) => (
+                <div
+                  className={
+                    passed ? "password-rule passed" : "password-rule"
+                  }
+                  key={label}
+                >
+                  <span aria-hidden="true">
+                    {passed ? "✓" : "○"}
+                  </span>
+                  {label}
                 </div>
               ))}
             </div>
           )}
 
-          {error && <div className="auth-error">{error}</div>}
+          {error && (
+            <div className="auth-error" role="alert">
+              {error}
+            </div>
+          )}
 
-          <button className="auth-submit" type="submit" disabled={loading}>
+          <button
+            className="auth-submit"
+            type="submit"
+            disabled={loading}
+          >
             {loading
               ? "Please wait..."
               : mode === "login"
-                ? "Sign in"
-                : "Create account"}
+                ? "Sign in to InsightLens"
+                : "Create InsightLens account"}
+
             {!loading && <ArrowRight size={17} />}
           </button>
         </form>
 
         <div className="auth-switch">
-          {mode === "login" ? "Don't have an account?" : "Already have an account?"}
-          <button
-            type="button"
-            onClick={() => {
-              setMode(mode === "login" ? "register" : "login");
-              setError("");
-            }}
-          >
-            {mode === "login" ? "Create account" : "Sign in"}
+          <span>
+            {mode === "login"
+              ? "New to InsightLens?"
+              : "Already have an account?"}
+          </span>
+
+          <button type="button" onClick={switchMode}>
+            {mode === "login"
+              ? "Create an account"
+              : "Sign in"}
           </button>
         </div>
 
-        <div className="auth-footer">
-          Your research workspace, organized in one place.
-        </div>
+        <section className="auth-trust-panel">
+          <div className="auth-trust-heading">
+            <ShieldCheck size={17} />
+            <strong>Account and privacy information</strong>
+          </div>
+
+          <p>
+            This form signs you in to your InsightLens account.
+            It is not a Google sign-in page or an external account
+            verification service.
+          </p>
+
+          <p>
+            Use the password you created specifically for
+            InsightLens. Do not enter your Google or other
+            service passwords here.
+          </p>
+        </section>
+
+        <footer className="auth-footer">
+          <strong>InsightLens</strong>
+          <span>AI-powered research and learning workspace</span>
+        </footer>
       </section>
     </main>
   );
