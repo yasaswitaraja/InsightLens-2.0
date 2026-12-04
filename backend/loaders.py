@@ -6,30 +6,71 @@ import csv
 import io
 
 import requests
+from .safe_fetch import fetch_public_url
 from langchain_core.documents import Document
 from langchain_community.document_loaders import PyPDFLoader
 from youtube_transcript_api import YouTubeTranscriptApi
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 def extract_video_id(url: str):
-    if not url:
+    if not isinstance(url, str) or not url.strip():
         return None
 
-    patterns = [
-        r"(?:youtube\.com/watch\?.*?v=)([A-Za-z0-9_-]{11})",
-        r"(?:youtu\.be/)([A-Za-z0-9_-]{11})",
-        r"(?:youtube\.com/shorts/)([A-Za-z0-9_-]{11})",
-        r"(?:youtube\.com/embed/)([A-Za-z0-9_-]{11})",
-        r"(?:youtube\.com/live/)([A-Za-z0-9_-]{11})",
-    ]
+    candidate = url.strip()
 
-    for pattern in patterns:
-        match = re.search(pattern, url, flags=re.IGNORECASE)
-        if match:
-            return match.group(1)
+    if "://" not in candidate:
+        candidate = "https://" + candidate
 
-    return None
+    try:
+        parsed = urlsplit(candidate)
+        host = (parsed.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return None
 
+    if parsed.scheme.lower() not in ("http", "https"):
+        return None
+
+    if not host or parsed.username is not None or parsed.password is not None:
+        return None
+
+    is_youtube = (
+        host == "youtube.com"
+        or host.endswith(".youtube.com")
+    )
+
+    is_short_url = host == "youtu.be"
+
+    if not is_youtube and not is_short_url:
+        return None
+
+    video_id = None
+
+    if is_short_url:
+        parts = [part for part in parsed.path.split("/") if part]
+
+        if parts:
+            video_id = parts[0]
+
+    elif parsed.path.rstrip("/") == "/watch":
+        video_id = parse_qs(parsed.query).get("v", [None])[0]
+
+    else:
+        parts = [part for part in parsed.path.split("/") if part]
+
+        if (
+            len(parts) >= 2
+            and parts[0].lower() in ("shorts", "embed", "live")
+        ):
+            video_id = parts[1]
+
+    if not video_id or not re.fullmatch(
+        r"[A-Za-z0-9_-]{11}",
+        video_id,
+    ):
+        return None
+
+    return video_id
 
 def format_timestamp(seconds: float):
     total_seconds = int(seconds)
@@ -347,20 +388,7 @@ def load_pdf(file_path: str):
 
 
 def load_url_documents(url: str):
-    response = requests.get(
-        url,
-        timeout=20,
-        headers={
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/130 Safari/537.36"
-            )
-        },
-    )
-    response.raise_for_status()
-
-    html = response.text
+    html, final_url = fetch_public_url(url)
 
     html = re.sub(
         r"<(script|style|noscript)\b[^>]*>.*?</\1>",
@@ -381,13 +409,13 @@ def load_url_documents(url: str):
         Document(
             page_content=text,
             metadata={
-                "source": url,
+                "source": final_url,
                 "source_type": "web",
-                "url": url,
+                "url": final_url,
+                "original_url": url,
             },
         )
     ]
-
 
 def load_webpage(url: str):
     return load_url_documents(url)

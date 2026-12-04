@@ -301,7 +301,7 @@ class InsightEngine:
 
         normalized_url = (
             url
-            if url.startswith(("http://", "https://"))
+            if url.lower().startswith(("http://", "https://"))
             else f"https://{url}"
         )
 
