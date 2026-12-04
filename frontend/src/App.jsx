@@ -65,17 +65,49 @@ const emptyResult = {
 
 function MermaidDiagram({ chart }) {
   const [rendered, setRendered] = useState("");
-  const [renderError, setRenderError] = useState("");
+  const [renderError, setRenderError] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
-    mermaid.initialize({ startOnLoad: false, theme: "dark", securityLevel: "strict" });
-    mermaid.render(`insightlens-diagram-${Date.now()}`, chart)
-      .then(({ svg }) => { if (!cancelled) setRendered(svg); })
-      .catch((err) => { if (!cancelled) setRenderError(err?.message || "Diagram rendering failed"); });
-    return () => { cancelled = true; };
+
+    setRendered("");
+    setRenderError(false);
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: "dark",
+      securityLevel: "strict",
+    });
+
+    mermaid
+      .render(`insightlens-diagram-${Date.now()}`, chart)
+      .then(({ svg }) => {
+        if (!cancelled) setRendered(svg);
+      })
+      .catch(() => {
+        if (!cancelled) setRenderError(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [chart]);
-  if (renderError) return <pre className="mermaid-source">{chart}</pre>;
-  return <div className="mermaid-render" dangerouslySetInnerHTML={{ __html: rendered }} />;
+
+  if (renderError) {
+    return (
+      <div className="mermaid-render">
+        <p>Unable to render this diagram.</p>
+        <p>Open Diagram source below to view the original content.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="mermaid-render"
+      dangerouslySetInnerHTML={{ __html: rendered }}
+    />
+  );
 }
 
 function App() {
@@ -1310,18 +1342,23 @@ accept=".pdf,.docx,.txt,.md,.xlsx,.pptx,.c,.cpp,.cs,.css,.go,.h,.hpp,.html,.ipyn
   );
 }
 
+
 function YouTubePanel({ source }) {
-  const videoId = source?.video_id;
+  const videoId =
+    typeof source?.video_id === "string" &&
+    /^[A-Za-z0-9_-]{11}$/.test(source.video_id)
+      ? source.video_id
+      : null;
 
-  const thumbnailUrl =
-    source?.thumbnail_url ||
-    (videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : null);
+  // Build links from a validated YouTube video ID.
+  // Do not trust arbitrary URLs supplied by source data.
+  const thumbnailUrl = videoId
+    ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
+    : null;
 
-  const watchUrl =
-    source?.watch_url ||
-    (videoId
-      ? `https://www.youtube.com/watch?v=${videoId}`
-      : source?.url);
+  const watchUrl = videoId
+    ? `https://www.youtube.com/watch?v=${videoId}`
+    : null;
 
   return (
     <div className="youtube-panel">
@@ -1362,7 +1399,9 @@ function YouTubePanel({ source }) {
 
       <div className="youtube-panel-footer">
         <div className="youtube-source-info">
-          <strong>{source?.title || source?.name || "YouTube source"}</strong>
+          <strong>
+            {source?.title || source?.name || "YouTube source"}
+          </strong>
           <span>
             {source?.channel
               ? `${source.channel} · Transcript processed`
@@ -1480,6 +1519,7 @@ function VisualizationCard({ charts }) {
   const chart = charts[0];
   return <article className="insight-card visualization-card"><div className="card-heading"><div><h3>{chart.title}</h3><p className="card-subtitle">Automatically detected from source data</p></div><BarChart3 size={17} /></div><MiniChart chart={chart} /></article>;
 }
+
 
 function MiniChart({ chart }) {
   const values = chart.data.map((item) => item.value);
