@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from .pipeline import InsightEngine
+from .safe_fetch import URLSecurityError
 from .loaders import extract_video_id, CODE_EXTENSIONS
 from fastapi import Depends
 from fastapi.encoders import jsonable_encoder
@@ -129,6 +130,12 @@ def run_analysis(factory: Callable[[], T]) -> T:
 
     except HTTPException:
         raise
+
+    except URLSecurityError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        ) from exc
 
     except Exception as exc:
         print(
